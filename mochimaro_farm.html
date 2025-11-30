@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>もちまろのちいさな牧場</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont,
+        "ヒラギノ角ゴ ProN", "Yu Gothic", sans-serif;
+      background: #fffaf4;
+      margin: 0;
+      padding: 16px;
+      text-align: center;
+      color: #4b3b32;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 4px;
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: #8b8078;
+      margin-bottom: 16px;
+    }
+
+    .status-bar {
+      display: inline-flex;
+      gap: 16px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: #ffffffdd;
+      box-shadow: 0 2px 4px #00000010;
+      font-size: 0.9rem;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+
+    .coin-icon {
+      font-size: 1.1rem;
+    }
+
+    .farm-area {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 16px;
+      border-radius: 24px;
+      background: #ffffffdd;
+      box-shadow: 0 4px 12px #00000010;
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(80px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .field {
+      aspect-ratio: 1 / 1;
+      border-radius: 20px;
+      border: 2px solid #d7b894;
+      background: #f4e2c2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.1s ease,
+        background 0.1s ease;
+      touch-action: manipulation;
+      user-select: none;
+    }
+
+    .field:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 3px #00000015 inset;
+    }
+
+    .field-state {
+      font-size: 1.6rem;
+      margin-bottom: 4px;
+    }
+
+    .field-label {
+      font-size: 0.7rem;
+      color: #6b5a4f;
+      line-height: 1.2;
+    }
+
+    .field-empty {
+      background: #f4e2c2;
+    }
+    .field-seed {
+      background: #f3d2a0;
+    }
+    .field-sprout {
+      background: #d8f0c4;
+    }
+    .field-ripe {
+      background: #ffe18c;
+      box-shadow: 0 0 0 2px #ffb84d88;
+    }
+
+    .message {
+      margin-top: 12px;
+      font-size: 0.85rem;
+      color: #7b6b60;
+      min-height: 2em;
+      white-space: pre-line;
+    }
+
+    .hint {
+      margin-top: 16px;
+      font-size: 0.75rem;
+      color: #b0a59b;
+    }
+  </style>
+</head>
+<body>
+  <h1>もちまろのちいさな牧場</h1>
+  <p class="subtitle">タップしてたねをまいて、のんびり収穫しよう🌱</p>
+
+  <div class="status-bar">
+    <span class="coin-icon">💰</span>
+    <span id="coinText">コイン：0</span>
+  </div>
+
+  <div class="farm-area">
+    <div id="fieldGrid" class="field-grid">
+      <!-- JSで畑マスを追加する -->
+    </div>
+    <p id="message" class="message">
+      畑をタップすると、たねをまけるよ。
+    </p>
+    <p class="hint">
+      空き畑：タップでたねまき／
+      しゅうかくOK：タップでコインGET！
+    </p>
+  </div>
+
+  <script>
+    // 畑の数
+    const FIELD_COUNT = 3;
+
+    // 成長にかかる時間（ミリ秒）
+    const SEED_TIME = 4000;   // たね → ふたば
+    const SPROUT_TIME = 4000; // ふたば → しゅうかくOK
+    const RIPE_REWARD = 10;   // 収穫コイン
+
+    // 畑の状態リスト
+    const fields = [];
+    let coins = 0;
+
+    const fieldGrid = document.getElementById("fieldGrid");
+    const coinText = document.getElementById("coinText");
+    const messageEl = document.getElementById("message");
+
+    function createInitialFields() {
+      for (let i = 0; i < FIELD_COUNT; i++) {
+        fields.push({
+          id: i,
+          state: "empty",   // empty / seed / sprout / ripe
+          timer: 0          // 経過時間（ミリ秒）
+        });
+      }
+    }
+
+    function renderFields() {
+      fieldGrid.innerHTML = "";
+
+      fields.forEach((field) => {
+        const div = document.createElement("div");
+        div.classList.add("field");
+
+        // 状態ごとに見た目＆絵文字を変える
+        let emoji = "";
+        let label = "";
+
+        if (field.state === "empty") {
+          div.classList.add("field-empty");
+          emoji = "🕳️";
+          label = "からの はたけ\nタップでたねまき";
+        } else if (field.state === "seed") {
+          div.classList.add("field-seed");
+          emoji = "🌰";
+          label = "たね うえたよ\nすこし まってね";
+        } else if (field.state === "sprout") {
+          div.classList.add("field-sprout");
+          emoji = "🌱";
+          label = "ふたば がでた！\nもうちょっとで しゅうかく";
+        } else if (field.state === "ripe") {
+          div.classList.add("field-ripe");
+          emoji = "🥕";
+          label = "しゅうかくOK！\nタップでGET";
+        }
+
+        const stateSpan = document.createElement("div");
+        stateSpan.className = "field-state";
+        stateSpan.textContent = emoji;
+
+        const labelSpan = document.createElement("div");
+        labelSpan.className = "field-label";
+        labelSpan.textContent = label;
+
+        div.appendChild(stateSpan);
+        div.appendChild(labelSpan);
+
+        div.addEventListener("click", () => onFieldClick(field.id));
+        fieldGrid.appendChild(div);
+      });
+    }
+
+    function onFieldClick(fieldId) {
+      const field = fields[fieldId];
+
+      if (field.state === "empty") {
+        // たねをまく
+        field.state = "seed";
+        field.timer = 0;
+        showMessage("たねを まいたよ。\nどんなやさいが できるかな？");
+      } else if (field.state === "ripe") {
+        // 収穫
+        field.state = "empty";
+        field.timer = 0;
+        coins += RIPE_REWARD;
+        updateCoinText();
+        showMessage("しゅうかく できたよ！\nコインを " + RIPE_REWARD + " もらったよ💰");
+      } else {
+        // 成長中
+        showMessage("まだ そだちちゅうだよ。\nもうちょっと まってみよう。");
+      }
+
+      renderFields();
+    }
+
+    function updateCoinText() {
+      coinText.textContent = "コイン：" + coins;
+    }
+
+    function showMessage(text) {
+      messageEl.textContent = text;
+    }
+
+    // 一定間隔で成長させる
+    function startGrowthLoop() {
+      const interval = 500; // 0.5秒ごとにチェック
+
+      setInterval(() => {
+        fields.forEach((field) => {
+          if (field.state === "seed" || field.state === "sprout") {
+            field.timer += interval;
+
+            if (field.state === "seed" && field.timer >= SEED_TIME) {
+              field.state = "sprout";
+              field.timer = 0;
+            } else if (field.state === "sprout" && field.timer >= SPROUT_TIME) {
+              field.state = "ripe";
+              field.timer = 0;
+            }
+          }
+        });
+
+        renderFields();
+      }, interval);
+    }
+
+    // 初期化
+    createInitialFields();
+    renderFields();
+    updateCoinText();
+    startGrowthLoop();
+  </script>
+</body>
+</html>
